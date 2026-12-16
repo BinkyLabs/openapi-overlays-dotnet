@@ -442,7 +442,10 @@ internal static class OverlayCliApp
                     await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
                     break;
                 case "json":
-                    await JsonSerializer.SerializeAsync(outputStream, jsonNode, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    await using (var jsonWriter = new Utf8JsonWriter(outputStream))
+                    {
+                        jsonNode.WriteTo(jsonWriter);
+                    }
                     break;
                 default:
                     throw new NotImplementedException($"'{openApiDocumentDiagnostic?.Format}' output format is not yet implemented.");
