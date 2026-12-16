@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.0.1](https://github.com/BinkyLabs/openapi-overlays-dotnet/compare/v3.0.0...v3.0.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* exit with an error when strict mode finds a target that matches no node ([5afc6bc](https://github.com/BinkyLabs/openapi-overlays-dotnet/commit/5afc6bc21cf411d2645d7eef58df3f22aeba7d03))
+* exit with an error when strict mode finds a target that matches no node ([ec90d5d](https://github.com/BinkyLabs/openapi-overlays-dotnet/commit/ec90d5d50d34c1437901983cb718c6cbe2de7c6e))
+
 ## [3.0.0](https://github.com/BinkyLabs/openapi-overlays-dotnet/compare/v3.0.0-preview.8...v3.0.0) (2026-11-06)
 
 

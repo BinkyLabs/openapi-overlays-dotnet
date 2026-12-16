@@ -141,8 +141,7 @@ internal static class OverlayCliApp
                 return 1;
             }
 
-            await HandleCommandAsync(input, overlays ?? [], output, force, strict, applyAsync, cancellationToken);
-            return 0;
+            return await HandleCommandAsync(input, overlays ?? [], output, force, strict, applyAsync, cancellationToken);
         });
 
         return applyCommand;
@@ -237,7 +236,7 @@ internal static class OverlayCliApp
             $"{diagnostic.Pointer}: {diagnostic.Message}";
     }
 
-    private static async Task HandleCommandAsync(
+    private static async Task<int> HandleCommandAsync(
         string input,
         string[] overlays,
         string output,
@@ -256,8 +255,7 @@ internal static class OverlayCliApp
             if (!File.Exists(input))
             {
                 await Console.Error.WriteLineAsync($"Error: Input file '{input}' does not exist.");
-                Environment.Exit(1);
-                return;
+                return 1;
             }
 
             var missingOverlays = overlays.Where(overlay => !File.Exists(overlay)).ToArray();
@@ -267,8 +265,7 @@ internal static class OverlayCliApp
                 {
                     await Console.Error.WriteLineAsync($"Error: Overlay file '{overlay}' does not exist.");
                 }
-                Environment.Exit(1);
-                return;
+                return 1;
             }
 
             var outputDirectory = Path.GetDirectoryName(output);
@@ -284,8 +281,7 @@ internal static class OverlayCliApp
                 if (!"y".Equals(response?.Trim(), StringComparison.OrdinalIgnoreCase))
                 {
                     await Console.Out.WriteLineAsync("Operation cancelled by user.");
-                    Environment.Exit(0);
-                    return;
+                    return 0;
                 }
             }
 
@@ -294,16 +290,17 @@ internal static class OverlayCliApp
             await applyAsync(input, overlays, output, strict, cancellationToken).ConfigureAwait(false);
 
             Console.WriteLine("Overlays applied successfully!");
+            return 0;
         }
         catch (OperationCanceledException)
         {
             Console.WriteLine("Operation was cancelled.");
-            Environment.Exit(130);
+            return 130;
         }
         catch (Exception ex)
         {
             await Console.Error.WriteLineAsync($"Error: {ex.Message}");
-            Environment.Exit(1);
+            return 1;
         }
     }
 
@@ -391,7 +388,7 @@ internal static class OverlayCliApp
             var (openApiDocument, applyOverlayDiagnostic, openApiDocumentDiagnostic, _) = await combinedOverlay.ApplyToDocumentAndLoadAsync(inputPath, strict: strict, cancellationToken: cancellationToken);
             allDiagnostics.Add(applyOverlayDiagnostic);
 
-            if (openApiDocument is null)
+            if (openApiDocument is null || applyOverlayDiagnostic is { Errors.Count: > 0 })
             {
                 CheckDiagnosticsAndThrowIfErrors(openApiDocumentDiagnostic, applyOverlayDiagnostic);
                 throw new InvalidOperationException("OpenApiDocument is null after applying overlays.");
@@ -425,7 +422,7 @@ internal static class OverlayCliApp
             var (jsonNode, applyOverlayDiagnostic, openApiDocumentDiagnostic, _) = await combinedOverlay.ApplyToDocumentAsync(inputPath, strict: strict, cancellationToken: cancellationToken);
             allDiagnostics.Add(applyOverlayDiagnostic);
 
-            if (jsonNode is null)
+            if (jsonNode is null || applyOverlayDiagnostic is { Errors.Count: > 0 })
             {
                 CheckDiagnosticsAndThrowIfErrors(openApiDocumentDiagnostic, applyOverlayDiagnostic);
                 throw new InvalidOperationException("JsonNode is null after applying overlays.");
@@ -445,7 +442,10 @@ internal static class OverlayCliApp
                     await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
                     break;
                 case "json":
-                    await JsonSerializer.SerializeAsync(outputStream, jsonNode, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    await using (var jsonWriter = new Utf8JsonWriter(outputStream))
+                    {
+                        jsonNode.WriteTo(jsonWriter);
+                    }
                     break;
                 default:
                     throw new NotImplementedException($"'{openApiDocumentDiagnostic?.Format}' output format is not yet implemented.");
