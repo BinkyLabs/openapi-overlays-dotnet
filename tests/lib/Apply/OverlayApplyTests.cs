@@ -48,6 +48,64 @@ public sealed class OverlayApplyTests : IDisposable
         OverlayDiagnostic? overlayDiagnostic = null;
         Assert.Throws<ArgumentNullException>(() => overlayDocument.ApplyToDocument(jsonNode, overlayDiagnostic!));
     }
+    [Theory]
+    [InlineData("$.values[?match(@, '.*[.]keyword')]")]
+    [InlineData("$.values[?search(@, 'keyword')]")]
+    [InlineData("$.values[?@ == 'a.keyword' || @ == 'b.keyword']")]
+    public void ApplyToDocument_ShouldRemoveArrayItemsSelectedByAFilter(string target)
+    {
+        var overlayDocument = new OverlayDocument
+        {
+            Actions =
+            [
+                new OverlayAction
+                {
+                    Target = target,
+                    Description = "Test Description",
+                    Remove = true
+                }
+            ]
+        };
+        var jsonNode = new JsonObject
+        {
+            ["values"] = new JsonArray("a", "a.keyword", "b", "b.keyword", "c")
+        };
+        var overlayDiagnostic = new OverlayDiagnostic();
+        var result = overlayDocument.ApplyToDocument(jsonNode, overlayDiagnostic);
+        Assert.True(result, "ApplyToDocument should return true when actions are applied successfully.");
+        Assert.Empty(overlayDiagnostic.Errors);
+        Assert.Equal(["a", "b", "c"], jsonNode["values"]!.AsArray().Select(static v => v!.GetValue<string>()));
+    }
+    [Fact]
+    public void ApplyToDocument_ShouldRemoveOnlyTheMatchedObjectsFromAnArray()
+    {
+        var overlayDocument = new OverlayDocument
+        {
+            Actions =
+            [
+                new OverlayAction
+                {
+                    Target = "$.items[?match(@.name, 'tmp.*')]",
+                    Description = "Test Description",
+                    Remove = true
+                }
+            ]
+        };
+        var jsonNode = new JsonObject
+        {
+            ["items"] = new JsonArray(
+                new JsonObject { ["name"] = "keep" },
+                new JsonObject { ["name"] = "tmp1" },
+                new JsonObject { ["name"] = "keep" },
+                new JsonObject { ["name"] = "tmp2" })
+        };
+        var overlayDiagnostic = new OverlayDiagnostic();
+        var result = overlayDocument.ApplyToDocument(jsonNode, overlayDiagnostic);
+        Assert.True(result, "ApplyToDocument should return true when actions are applied successfully.");
+        Assert.Empty(overlayDiagnostic.Errors);
+        Assert.Equal(2, jsonNode["items"]!.AsArray().Count);
+        Assert.All(jsonNode["items"]!.AsArray(), static item => Assert.Equal("keep", item!["name"]!.GetValue<string>()));
+    }
     [Fact]
     public void ApplyToDocument_ShouldApplyTheActions()
     {
