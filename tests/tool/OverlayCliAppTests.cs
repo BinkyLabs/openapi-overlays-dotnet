@@ -25,6 +25,7 @@ public sealed class OverlayCliAppTests : IDisposable
     private readonly string _tempInputFileYaml = Path.Join(Path.GetTempPath(), Guid.NewGuid() + yamlExtension);
     private readonly string _tempOverlayFileYaml = Path.Join(Path.GetTempPath(), Guid.NewGuid() + yamlExtension);
     private readonly string _tempOutputFileYaml = Path.Join(Path.GetTempPath(), Guid.NewGuid() + yamlExtension);
+    private readonly string _tempNoMatchOverlayFileYaml = Path.Join(Path.GetTempPath(), Guid.NewGuid() + yamlExtension);
 
     private readonly string _validOpenApiJson =
         """
@@ -103,6 +104,18 @@ x-custom-extension:
   someProperty: someValue
 """;
 
+    private readonly string _noMatchOverlayYaml =
+"""
+overlay: 1.0.0
+info:
+  title: Overlay with a target that matches no node
+  version: 1.0.0
+actions:
+  - target: $.paths['/does-not-exist']
+    description: Target that matches no node
+    remove: true
+""";
+
     private readonly string _invalidOverlayJson =
     """
     {
@@ -117,6 +130,7 @@ x-custom-extension:
         File.WriteAllText(_tempInvalidOverlayFileJson, _invalidOverlayJson); // Invalid overlay missing required fields
         File.WriteAllText(_tempInputFileYaml, _validOpenApiYaml); // Minimal valid OpenAPI YAML
         File.WriteAllText(_tempOverlayFileYaml, _validOverlayYaml); // Minimal valid
+        File.WriteAllText(_tempNoMatchOverlayFileYaml, _noMatchOverlayYaml); // Valid overlay whose target matches no node
     }
 
     public void Dispose()
@@ -128,6 +142,7 @@ x-custom-extension:
         if (File.Exists(_tempInputFileYaml)) File.Delete(_tempInputFileYaml);
         if (File.Exists(_tempOverlayFileYaml)) File.Delete(_tempOverlayFileYaml);
         if (File.Exists(_tempOutputFileYaml)) File.Delete(_tempOutputFileYaml);
+        if (File.Exists(_tempNoMatchOverlayFileYaml)) File.Delete(_tempNoMatchOverlayFileYaml);
     }
 
     [Fact]
@@ -234,5 +249,25 @@ x-custom-extension:
         Assert.NotNull(openApiDocument);
         Assert.NotNull(diags);
         Assert.Empty(diags.Errors);
+    }
+
+    [Theory]
+    [InlineData("apply")]
+    [InlineData("apply-and-normalize")]
+    public async Task RunAsync_StrictWithTargetMatchingNoNode_ReturnsErrorAndWritesNoOutput(string command)
+    {
+        var result = await OverlayCliApp.RunAsync([command, _tempInputFileYaml, "--overlay", _tempNoMatchOverlayFileYaml, "-out", _tempOutputFileYaml, "--force", "--strict"], TestContext.Current.CancellationToken);
+        Assert.Equal(1, result);
+        Assert.False(File.Exists(_tempOutputFileYaml));
+    }
+
+    [Theory]
+    [InlineData("apply")]
+    [InlineData("apply-and-normalize")]
+    public async Task RunAsync_WithoutStrictWithTargetMatchingNoNode_ReturnsOK(string command)
+    {
+        var result = await OverlayCliApp.RunAsync([command, _tempInputFileYaml, "--overlay", _tempNoMatchOverlayFileYaml, "-out", _tempOutputFileYaml, "--force"], TestContext.Current.CancellationToken);
+        Assert.Equal(0, result);
+        Assert.True(File.Exists(_tempOutputFileYaml));
     }
 }
