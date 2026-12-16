@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.0.2](https://github.com/BinkyLabs/openapi-overlays-dotnet/compare/v3.0.1...v3.0.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* write the JSON output without reflection ([541ff36](https://github.com/BinkyLabs/openapi-overlays-dotnet/commit/541ff36a0a020842c51201dedca888578271eedd))
+* write the JSON output without reflection ([8567651](https://github.com/BinkyLabs/openapi-overlays-dotnet/commit/85676515f9b660bd6fb6bce4b90c795567e56474))
+
 ## [3.0.1](https://github.com/BinkyLabs/openapi-overlays-dotnet/compare/v3.0.0...v3.0.1) (2026-12-16)
 
 
