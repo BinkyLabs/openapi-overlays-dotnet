@@ -139,8 +139,52 @@ jobs:
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
 
+  native-binaries:
+    name: Native binary (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            os: ubuntu-latest
+          - rid: linux-arm64
+            os: ubuntu-24.04-arm
+          - rid: osx-arm64
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.x
+      - name: Install the native toolchain
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Publish with Native AOT
+        run: dotnet publish src/tool/BinkyLabs.OpenApi.Overlays.Cli.csproj --configuration Release --framework net10.0 --runtime ${{ matrix.rid }} -p:PublishAot=true -p:GeneratePackageOnBuild=false --output publish
+      - name: Smoke test
+        run: |
+          ./publish/BinkyLabs.OpenApi.Overlays.Cli apply debug-samples/description.yaml --overlay debug-samples/overlay.yaml --output "$RUNNER_TEMP/result.yaml" --force
+          test -s "$RUNNER_TEMP/result.yaml"
+      - name: Name the binary and write its checksum
+        run: |
+          mkdir dist
+          cp publish/BinkyLabs.OpenApi.Overlays.Cli "dist/clio-${{ matrix.rid }}"
+          (cd dist && shasum -a 256 "clio-${{ matrix.rid }}" > "clio-${{ matrix.rid }}.sha256")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+
   upload-release-assets:
-    needs: publish-release-to-nuget
+    needs: [publish-release-to-nuget, native-binaries]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -149,13 +193,21 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
-      - name: Attach packages to the GitHub release
+      - name: Download native binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*
+          path: native
+          merge-multiple: true
+      - name: Attach packages and native binaries to the GitHub release
         shell: bash
         run: |
           shopt -s globstar nullglob
           packages=(./**/*.nupkg)
           test "${#packages[@]}" -gt 0
-          gh release upload "$GITHUB_REF_NAME" "${packages[@]}" ./**/*.snupkg --repo "$GITHUB_REPOSITORY" --clobber
+          binaries=(./native/clio-*)
+          test "${#binaries[@]}" -gt 0
+          gh release upload "$GITHUB_REF_NAME" "${packages[@]}" ./**/*.snupkg "${binaries[@]}" --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
