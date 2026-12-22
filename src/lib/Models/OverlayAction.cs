@@ -183,7 +183,7 @@ public class OverlayAction : IOverlayAction
             }
             else if (Remove is true)
             {
-                return RemoveNodes(parseResult, documentJsonNode, jsonPath, overlayDiagnostic, index);
+                return RemoveNodes(parseResult, documentJsonNode, overlayDiagnostic, index);
             }
             // we should never get here because of the earlier checks
             overlayDiagnostic.Errors.Add(new OpenApiError(GetPointer(index), $"Error occurred when updating target '{Target}': The action must be either 'remove', 'update' or 'x-copy'"));
@@ -249,15 +249,8 @@ public class OverlayAction : IOverlayAction
 
     internal static string GetPointer(int index) => $"/actions/{index}";
 
-    private bool RemoveNodes(PathResult parseResult, JsonNode documentJsonNode, JsonPath jsonPath, OverlayDiagnostic overlayDiagnostic, int index)
+    private bool RemoveNodes(PathResult parseResult, JsonNode documentJsonNode, OverlayDiagnostic overlayDiagnostic, int index)
     {
-        var lastSegment = jsonPath.Segments[^1] ?? throw new InvalidOperationException("Last segment of the JSON Path cannot be null");
-        var lastSegmentPath = $"${lastSegment}";
-        if (!JsonPath.TryParse(lastSegmentPath, out var lastSegmentPathParsed))
-        {
-            overlayDiagnostic.Errors.Add(new OpenApiError(GetPointer(index), $"Invalid last segment JSON Path: '{lastSegmentPath}'"));
-            return false;
-        }
         // Matches are evaluated by the enumerator on demand, so we need to force evaluation here to avoid stack overflows in some contexts
         var matches = parseResult.Matches.ToArray();
         foreach (var match in matches)
@@ -277,17 +270,7 @@ public class OverlayAction : IOverlayAction
                 overlayDiagnostic.Errors.Add(new OpenApiError(GetPointer(index), $"Could not find the parent node for '{Target}'"));
                 return false;
             }
-            if (lastSegmentPathParsed.Evaluate(parentJsonNode) is not { } lastSegmentParseResult)
-            {
-                overlayDiagnostic.Errors.Add(new OpenApiError(GetPointer(index), $"Last segment target not found: '{lastSegmentPath}'"));
-                return false;
-            }
-            if (lastSegmentParseResult.Matches[0].Value is not JsonNode nodeToRemove)
-            {
-                overlayDiagnostic.Errors.Add(new OpenApiError(GetPointer(index), $"Last segment target '{lastSegmentPath}' does not point to a valid JSON node"));
-                return false;
-            }
-            if (!RemoveJsonNode(parentJsonNode, nodeToRemove, overlayDiagnostic, index))
+            if (!RemoveJsonNode(parentJsonNode, match.Value, overlayDiagnostic, index))
             {
                 return false;
             }
