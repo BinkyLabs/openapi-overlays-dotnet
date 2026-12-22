@@ -151,6 +151,12 @@ jobs:
             os: ubuntu-24.04-arm
           - rid: osx-arm64
             os: macos-latest
+          - rid: win-x64
+            os: windows-latest
+            ext: .exe
+          - rid: win-arm64
+            os: windows-11-arm
+            ext: .exe
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -166,17 +172,23 @@ jobs:
       - name: Install the native toolchain
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      # Invariant globalization: the Linux binaries would otherwise abort at startup on hosts without ICU (e.g. minimal CI agents).
       - name: Publish with Native AOT
-        run: dotnet publish src/tool/BinkyLabs.OpenApi.Overlays.Cli.csproj --configuration Release --framework net10.0 --runtime ${{ matrix.rid }} -p:PublishAot=true -p:GeneratePackageOnBuild=false --output publish
+        shell: bash
+        run: dotnet publish src/tool/BinkyLabs.OpenApi.Overlays.Cli.csproj --configuration Release --framework net10.0 --runtime ${{ matrix.rid }} -p:PublishAot=true -p:InvariantGlobalization=true -p:GeneratePackageOnBuild=false --output publish
       - name: Smoke test
+        shell: bash
         run: |
           ./publish/BinkyLabs.OpenApi.Overlays.Cli apply debug-samples/description.yaml --overlay debug-samples/overlay.yaml --output "$RUNNER_TEMP/result.yaml" --force
           test -s "$RUNNER_TEMP/result.yaml"
       - name: Name the binary and write its checksum
+        shell: bash
         run: |
           mkdir dist
-          cp publish/BinkyLabs.OpenApi.Overlays.Cli "dist/clio-${{ matrix.rid }}"
-          (cd dist && shasum -a 256 "clio-${{ matrix.rid }}" > "clio-${{ matrix.rid }}.sha256")
+          name="clio-${{ matrix.rid }}${{ matrix.ext }}"
+          cp "publish/BinkyLabs.OpenApi.Overlays.Cli${{ matrix.ext }}" "dist/$name"
+          cd dist
+          if command -v sha256sum >/dev/null; then sha256sum "$name" > "$name.sha256"; else shasum -a 256 "$name" > "$name.sha256"; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-${{ matrix.rid }}
