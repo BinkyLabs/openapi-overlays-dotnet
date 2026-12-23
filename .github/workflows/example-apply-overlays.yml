@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Apply OpenAPI Overlay
-        uses: BinkyLabs/openapi-overlays-dotnet@45362e020a61b62595f2680923832dae2e1a1f6a # v3.0.0
+        uses: BinkyLabs/openapi-overlays-dotnet@390469c2955b056c42510e37a20097230989633b # v3.0.1
         with:
           input: 'openapi.yaml'
           overlays: 'overlay.yaml'
@@ -39,7 +39,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Apply Multiple OpenAPI Overlays
-        uses: BinkyLabs/openapi-overlays-dotnet@45362e020a61b62595f2680923832dae2e1a1f6a # v3.0.0
+        uses: BinkyLabs/openapi-overlays-dotnet@390469c2955b056c42510e37a20097230989633b # v3.0.1
         with:
           input: 'openapi.yaml'
           overlays: |
